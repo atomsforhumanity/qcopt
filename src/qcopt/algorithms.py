@@ -610,6 +610,22 @@ SECOND_NEGATIVE_RATIO = 0.25
 # Hartree/bohr is about 0.1 eV/Angstrom, Sella's IRC criterion).
 ENERGY_ROSE_GMAX = 4.0
 
+# A branch that makes no descent from the transition state ("no descent from the
+# transition state", or "did not go downhill from the transition state") starts from a
+# structure whose leftover gradient along a soft transition mode puts the saddle's top
+# beside it: on the uphill side every first step along the mode rises (the straight line
+# leaves the curved path before it passes the top). The IRC is then run once more from the
+# transition state refined to a largest atomic gradient of min(gmax, TS_POLISH_GMAX)
+# (Hartree/bohr). On g-xTB transition states converged to 1e-3 eV/Angstrom with imaginary
+# modes of 20-67 cm^-1 this took 2-3 steps, moved no atom more than 0.02 Angstrom, and
+# both branches then went downhill.
+TS_POLISH_GMAX = 1e-6
+TS_POLISH_MAXITER = 50
+_NO_DESCENT = (
+    "no descent from the transition state",
+    "did not go downhill from the transition state",
+)
+
 
 def _gs2_step(vals: Array, gt: Array, ds: float) -> Array:
     """Gonzalez-Schlegel step of length ``ds`` (eigenbasis components), on the model.
@@ -781,11 +797,17 @@ def irc(
     updated). Both branches advance together. The IRC has converged when every branch
     reached its end, or, with ``minimize_ends``, when every end minimization
     converged; an exception inside it ends it as a failure that keeps its frames.
+
+    A branch that makes no descent from the transition state (see ``TS_POLISH_GMAX``)
+    has the transition state refined (a transition-state search from it, starting from
+    its Hessian) and the whole IRC run once more from there; the result's
+    ``ts_polish`` says so. An IRC that does not fail that way runs exactly as before.
     """
-    return (
-        yield from _guarded(
+
+    def run(x: Array) -> Algorithm:
+        return _guarded(
             lambda progress: _irc(
-                positions,
+                x,
                 symbols,
                 kw,
                 has_hessian_program=has_hessian_program,
@@ -794,7 +816,58 @@ def irc(
                 progress=progress,
             )
         )
+
+    first = yield from run(positions)
+    error = first.error or ""
+    if (
+        first.converged
+        or first.ts_index is None
+        or not any(t in error for t in _NO_DESCENT)
+        or "gradient failed" in error
+    ):
+        return first
+    ts = first.frames[first.ts_index]
+    target = min(kw.gmax, TS_POLISH_GMAX)
+    if ts.hessian is None or max_atomic_norm(np.asarray(ts.gradient).ravel()) <= target:
+        return first
+    numbers = [int(getattr(pt, sym.capitalize()).number) for sym in symbols]
+    polish_kw = OptimizationKeywords(
+        convergence={"gmax": target},
+        maxiter=TS_POLISH_MAXITER,
+        frozen_atoms=kw.frozen_atoms,
     )
+    polish = yield from optimize(
+        np.asarray(ts.positions, dtype=float),
+        symbols,
+        numbers,
+        polish_kw,
+        transition_state=True,
+        has_hessian_program=has_hessian_program,
+        start=(ts, np.asarray(ts.hessian, dtype=float)),
+        separate_hessian=separate_hessian,
+        own_hessian=own_hessian,
+    )
+    record: dict[str, Any] = {
+        "first_error": first.error,
+        "converged": bool(polish.converged and polish.error is None),
+        "steps": len(polish.frames) - 1,
+        "gmax_before": max_atomic_norm(np.asarray(ts.gradient).ravel()),
+        "n_gradients": polish.info.get("n_gradients", 0),
+        "n_hessians": polish.info.get("n_hessians", 0),
+    }
+    if not record["converged"] or not polish.frames:
+        first.info["ts_polish"] = {**record, "error": polish.error}
+        return first
+    refined = polish.frames[-1]
+    record["energy_change"] = float(refined.energy - ts.energy)
+    record["gmax_after"] = max_atomic_norm(np.asarray(refined.gradient).ravel())
+    second = yield from run(np.asarray(refined.positions, dtype=float))
+    for key in ("n_gradients", "n_hessians"):  # what the IRC cost in all
+        second.info[key] = (
+            second.info.get(key, 0) + first.info.get(key, 0) + record[key]
+        )
+    second.info["ts_polish"] = record
+    return second
 
 
 def _irc(

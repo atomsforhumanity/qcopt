@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [unreleased]
 
+## [0.2.0+irc1] - 2026-12-01
+
+0.2.0 with one fix, for the channels paper's mepd (not released on PyPI; a local version, so it cannot be).
+
+### Fixed
+
+- An IRC whose branch made no descent from the transition state ("no descent from the
+  transition state", or "did not go downhill from the transition state") fails no more when
+  the transition state's leftover gradient was the cause: the transition state is refined
+  (a transition-state search from it, from its own Hessian, to a largest atomic gradient of
+  min(gmax, 1e-6) Hartree/bohr) and the IRC runs once more from there (`ts_polish` in the
+  result's extras). Along a soft transition mode (20-67 cm^-1 in the cases seen) the leftover
+  gradient of a structure converged to 1e-3 eV/Angstrom puts the saddle's top beside it, and
+  on the uphill side every first step along the mode rose. An IRC that does not fail that way
+  runs as in 0.2.0, bit for bit.
+
 ## [0.2.0] - 2026-11-07
 
 ### Fixed
