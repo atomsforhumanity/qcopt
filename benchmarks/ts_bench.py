@@ -1,11 +1,14 @@
-"""Benchmark transition-state optimizers on one structure with axtb gradients.
+"""Benchmark transition-state optimizers on one structure with counted gradients.
 
-Every optimizer gets the same counted axtb calculator (in-process, 1 thread), the
-same exact starting Hessian, and the same convergence threshold on the largest
-atomic force. The result is checked with a fresh analytic Hessian.
+Every optimizer gets the same counted calculator (a session of one qccompute program
+in this process: axtb at 1 thread by default), the same exact starting Hessian, and
+the same convergence threshold on the largest atomic force. The result is checked
+with a fresh analytic Hessian from the same program.
 
 usage: ts_bench.py OPTIMIZER XYZ OUT.json [--task ts|min] [--method gxtb-v2.0.1]
        [--fmax-ev 0.001] [--maxiter 1000]
+       [--program linus --model '{"method": "b3lyp-d3bj", "basis": "def2-svp"}'
+        --program-keywords '{}' --threads 8]
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import numpy as np  # noqa: E402
 
 warnings.filterwarnings("ignore")
 
-import axtb  # noqa: E402
+from qccompute.program import find_program  # noqa: E402
 from qcdata import ProgramInput, Structure  # noqa: E402
 from qcref import constants as c  # noqa: E402
 
@@ -37,7 +40,14 @@ EV = float(c.HARTREE_TO_EV)
 
 
 class Counted:
-    """axtb with counts and timings of every gradient, Hessian and energy-only call."""
+    """A program's session with counts and timings of every gradient, Hessian and
+    energy-only call.
+
+    The program is any qccompute program that offers sessions (``find_program(name)
+    .open_session(inp)``). axtb (the default) gets the keywords of the g-xTB rounds:
+    ``threads``, ``freq.analysis: off`` and ``accuracy_scale``; any other program gets
+    ``threads`` and the given keywords.
+    """
 
     def __init__(
         self,
@@ -47,25 +57,36 @@ class Counted:
         charge: int = 0,
         mult: int = 1,
         accuracy: float | None = None,
+        program: str = "axtb",
+        model: dict | None = None,
+        keywords: dict | None = None,
+        threads: int = 1,
     ):
         self.symbols = symbols
-        keywords: dict = {"threads": 1, "freq": {"analysis": "off"}}
-        if accuracy is not None:
-            keywords["accuracy_scale"] = accuracy
+        kw: dict = {"threads": threads}
+        if program == "axtb":
+            kw["freq"] = {"analysis": "off"}
+            if accuracy is not None:
+                kw["accuracy_scale"] = accuracy
+        kw.update(keywords or {})
         structure = Structure(
             symbols=symbols, geometry=pos_bohr, charge=charge, multiplicity=mult
         )
-        # one axtb session per run: each SCF starts from the previous geometry's, as
-        # axtb does for any program that keeps its session
-        self.session = axtb.Session(
+        prog = find_program(program)
+        if prog is None:
+            raise RuntimeError(f"no qccompute program {program!r} is installed")
+        # one session per run: each SCF starts from the previous geometry's, as the
+        # program does for any caller that keeps its session
+        self.session = prog.open_session(
             ProgramInput(
-                program="axtb",
+                program=program,
                 calctype="gradient",
                 structure=structure,
-                model={"method": method},
-                keywords=keywords,
+                model=model or {"method": method},
+                keywords=kw,
             )
         )
+        self.threads_used: set[int] = set()  # execution.threads of every result
         self.n_grad = 0
         self.n_hess = 0
         self.t_grad = 0.0
@@ -96,7 +117,25 @@ class Counted:
 
     def _compute(self, pos_bohr: np.ndarray, calctype: str):
         x = np.asarray(pos_bohr, dtype=float).reshape(-1, 3)
-        return self.session.compute(x, calctype).results
+        frame = self.session.compute(x, calctype)
+        threads = getattr(getattr(frame, "execution", None), "threads", None)
+        if threads is not None:
+            self.threads_used.add(int(threads))
+        return frame.results
+
+
+def counted(a: argparse.Namespace, sym: list[str], x: np.ndarray) -> Counted:
+    """The counted calculator of the command line's program, model and keywords."""
+    return Counted(
+        a.method,
+        sym,
+        x,
+        accuracy=a.accuracy,
+        program=a.program,
+        model=json.loads(a.model) if a.model else None,
+        keywords=json.loads(a.program_keywords),
+        threads=a.threads,
+    )
 
 
 def read_xyz(path: str) -> tuple[list[str], np.ndarray]:
@@ -307,7 +346,7 @@ def irc_check(a, sym, frames):
     out = {"n_frames": len(frames)}
     ends = []
     for x in (frames[0], frames[-1]):
-        c2 = Counted(a.method, sym, x, accuracy=a.accuracy)
+        c2 = counted(a, sym, x)
         # the same end minimization for every optimizer and round: Cartesian, exact
         # Hessians, frequencies checked
         kw = dict(
@@ -325,10 +364,7 @@ def irc_check(a, sym, frames):
         out.setdefault("end_energy", []).append(float(m.results.final_energy))
         out.setdefault("end_drop_kcal", []).append(
             float(
-                (
-                    Counted(a.method, sym, x, accuracy=a.accuracy).gradient(x)[0]
-                    - m.results.final_energy
-                )
+                (counted(a, sym, x).gradient(x)[0] - m.results.final_energy)
                 * 627.5094740631
             )
         )
@@ -458,6 +494,25 @@ def main() -> None:
         help="axtb SCF accuracy, passed explicitly (its default, 1.0, leaves ~1e-5 "
         "Eh/bohr of gradient noise, the size of the 0.001 eV/A threshold)",
     )
+    p.add_argument(
+        "--program",
+        default="axtb",
+        help="qccompute program of the gradients and Hessians (it must offer sessions)",
+    )
+    p.add_argument(
+        "--model",
+        default="",
+        help='JSON model of the program (default: {"method": METHOD})',
+    )
+    p.add_argument(
+        "--program-keywords",
+        default="{}",
+        help="JSON keywords of the program, added to threads (and for axtb to "
+        "freq.analysis off and accuracy_scale)",
+    )
+    p.add_argument(
+        "--threads", type=int, default=1, help="the program's threads keyword"
+    )
     p.add_argument("--maxiter", type=int, default=1000)
     p.add_argument("--extra", default="{}", help="JSON of optimizer-specific options")
     p.add_argument(
@@ -471,7 +526,7 @@ def main() -> None:
     extra = json.loads(a.extra)
     sym, x0 = read_xyz(a.xyz)
     gmax = a.fmax_ev / EV * BOHR
-    calc = Counted(a.method, sym, x0, accuracy=a.accuracy)
+    calc = counted(a, sym, x0)
     rec = {
         "optimizer": a.optimizer,
         "xyz": a.xyz,
@@ -482,6 +537,13 @@ def main() -> None:
         "n_atoms": len(sym),
         "extra": extra,
     }
+    if a.program != "axtb":  # the g-xTB rounds' records stay as they were
+        rec.update(
+            program=a.program,
+            model=json.loads(a.model) if a.model else {"method": a.method},
+            program_keywords=json.loads(a.program_keywords),
+            threads=a.threads,
+        )
     # import the optimizer before timing it
     if a.optimizer == "qcopt":
         import qccompute  # noqa: F401
@@ -527,12 +589,14 @@ def main() -> None:
         n_energy=calc.n_energy,
         t_energy=calc.t_energy,
     )
+    if a.program != "axtb":
+        rec["threads_used"] = sorted(calc.threads_used)
     if x is not None and a.task == "irc":
         rec.update(irc_check(a, sym, x))
     elif x is not None:
         from qcopt.vibrations import frequencies
 
-        check = Counted(a.method, sym, x, accuracy=a.accuracy)
+        check = counted(a, sym, x)
         rec.update(geometry=np.asarray(x).tolist(), symbols=sym)
         try:
             e, g = check.gradient(x)

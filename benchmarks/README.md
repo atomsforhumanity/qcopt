@@ -20,6 +20,13 @@ for each round: every job imports them when it starts.
 
 - `ts_bench.py OPTIMIZER XYZ OUT.json`: one optimization, counted and checked with a fresh
   analytic Hessian (frequencies, energy, final gradient).
+- Another program's gradients: `--program NAME --model JSON --program-keywords JSON --threads N`
+  (ts_bench.py and run_set.py) open a session of any qccompute program that offers sessions
+  (`qccompute.program.find_program(NAME).open_session(inp)`), for example linus DFT with
+  `--program linus --model '{"method": "b3lyp-d3bj", "basis": "def2-svp"}' --threads 8`. The
+  default is axtb as before (records unchanged); other programs' records add `program`, `model`,
+  `program_keywords`, `threads` and `threads_used` (each result's `execution.threads`).
+  `--fmax-ev` sets the common threshold (default 0.001 eV/A).
 - `run_set.py OUTDIR --xyz-glob ...`: many, in parallel processes (`--task ts|min|irc`,
   `--extra OPT=JSON`, in the settings names of the qcopt under test,, `--tag OPT=NAME`, `--pairs` for IRC connectivity checks). A run that
   reaches `--timeout` stops inside its own process and is recorded as failed with the gradients

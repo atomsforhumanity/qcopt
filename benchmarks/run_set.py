@@ -2,7 +2,7 @@
 
 usage: run_set.py OUTDIR --xyz-glob 'DIR/*/ts_reference.xyz' --optimizers qcopt sella
        [--jobs 16] [--timeout 900] [--task ts] [--fmax-ev 0.001] [--extra OPT=JSON]
-       [--tag OPT=NAME]
+       [--tag OPT=NAME] [--program linus --model JSON --program-keywords JSON --threads 8]
 """
 
 from __future__ import annotations
@@ -39,6 +39,10 @@ def main() -> None:
         default="0.001",
         help="convergence threshold for every optimizer: largest atomic force (eV/A)",
     )
+    p.add_argument("--program", default="axtb", help="program of the gradients")
+    p.add_argument("--model", default="", help="JSON model (default: --method)")
+    p.add_argument("--program-keywords", default="{}", help="JSON program keywords")
+    p.add_argument("--threads", default="1", help="the program's threads per run")
     p.add_argument("--extra", action="append", default=[], help="OPT=JSON")
     p.add_argument(
         "--tag", action="append", default=[], help="OPT=TAG: output name suffix"
@@ -82,6 +86,14 @@ def main() -> None:
             a.accuracy,
             "--fmax-ev",
             a.fmax_ev,
+            "--program",
+            a.program,
+            "--model",
+            a.model,
+            "--program-keywords",
+            a.program_keywords,
+            "--threads",
+            a.threads,
             "--extra",
             extra,
             "--time-limit",
