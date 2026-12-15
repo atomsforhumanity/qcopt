@@ -212,7 +212,7 @@ def update_trust(
     the trust radius. Transition states (where the energy is not minimized, so
     the ratio only says how good the quadratic model was): shrink to 0.65 of the
     step when the ratio leaves [0.2, 5], grow to 1.15 of the step when it is
-    within 3.5% of 1 (the scheme of Sella, Hermes et al., JCTC 2022).
+    within 3.5% of 1 (the scheme of Sella: Hermes et al., JCTC 15, 6536 (2019)).
     """
     if ts:
         if ratio < 0.2 or ratio > 5.0:

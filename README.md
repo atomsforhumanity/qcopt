@@ -154,8 +154,12 @@ How it is built, and where to extend it: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Benchmarks
 
-`benchmarks/` compares qcopt with Sella, geomeTRIC and OptKing on the same axtb
-gradients; results are summarized in AFH's findings.
+`benchmarks/` compares qcopt with Sella, geomeTRIC and OptKing on the same gradients. The
+results for qcopt 0.3.0 on 100 reactions are in the post
+[qcopt: an open-source optimizer for minima, transition states and reaction paths](https://thestacks.org/publications/qcopt-geometry-optimizer)
+(doi:[10.82153/h7r4-k741](https://doi.org/10.82153/h7r4-k741)). Its
+[supporting pages](https://publications.afh.org/qcopt-geometry-optimizer/si/v1/) list every
+setting and hold one record per run, with a script that recomputes the post's numbers.
 
 ## Install
 
@@ -166,6 +170,12 @@ pip install "qcopt[axtb]"   # with axtb: g-xTB and GFN2-xTB, analytic Hessians
 
 The `axtb` extra installs [axtb](https://github.com/atomsforhumanity/axtb) 0.2 or newer. Its
 wheels are for x86-64 Linux; elsewhere pip builds it from source, which needs Rust.
+
+## Citing
+
+[CITATION.cff](CITATION.cff) (GitHub's "Cite this repository") names the post above. Cite
+also the methods qcopt implements, which the post lists with their references, and the
+programs that compute your gradients.
 
 ## Status
 
