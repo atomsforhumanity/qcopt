@@ -1,7 +1,8 @@
 """Run ts_bench.py over a set of structures and optimizers, one process per job.
 
 usage: run_set.py OUTDIR --xyz-glob 'DIR/*/ts_reference.xyz' --optimizers qcopt sella
-       [--jobs 16] [--timeout 900] [--task ts] [--extra-qcopt '{}'] [--tag NAME]
+       [--jobs 16] [--timeout 900] [--task ts] [--fmax-ev 0.001] [--extra OPT=JSON]
+       [--tag OPT=NAME] [--program linus --model JSON --program-keywords JSON --threads 8]
 """
 
 from __future__ import annotations
@@ -33,6 +34,15 @@ def main() -> None:
     p.add_argument("--task", default="ts")
     p.add_argument("--method", default="gxtb-v2.0.1")
     p.add_argument("--accuracy", default="0.01", help="axtb SCF accuracy")
+    p.add_argument(
+        "--fmax-ev",
+        default="0.001",
+        help="convergence threshold for every optimizer: largest atomic force (eV/A)",
+    )
+    p.add_argument("--program", default="axtb", help="program of the gradients")
+    p.add_argument("--model", default="", help="JSON model (default: --method)")
+    p.add_argument("--program-keywords", default="{}", help="JSON program keywords")
+    p.add_argument("--threads", default="1", help="the program's threads per run")
     p.add_argument("--extra", action="append", default=[], help="OPT=JSON")
     p.add_argument(
         "--tag", action="append", default=[], help="OPT=TAG: output name suffix"
@@ -74,6 +84,16 @@ def main() -> None:
             a.method,
             "--accuracy",
             a.accuracy,
+            "--fmax-ev",
+            a.fmax_ev,
+            "--program",
+            a.program,
+            "--model",
+            a.model,
+            "--program-keywords",
+            a.program_keywords,
+            "--threads",
+            a.threads,
             "--extra",
             extra,
             "--time-limit",
