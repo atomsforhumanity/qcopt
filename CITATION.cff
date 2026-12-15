@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use qcopt, please cite the post below, together with the methods it implements and the programs that compute your gradients."
+type: software
+title: "qcopt: minimizations, transition-state searches and reaction paths for the qc* stack"
+authors:
+  - given-names: Colton
+    family-names: Hicks
+    affiliation: "Atoms for Humanity (Astera)"
+    orcid: "https://orcid.org/0000-0003-2834-318X"
+license: MIT
+repository-code: "https://github.com/atomsforhumanity/qcopt"
+keywords:
+  - geometry optimization
+  - transition states
+  - intrinsic reaction coordinate
+  - quantum chemistry
+preferred-citation:
+  type: article
+  title: "qcopt: an open-source optimizer for minima, transition states and reaction paths"
+  authors:
+    - given-names: Colton
+      family-names: Hicks
+      affiliation: "Atoms for Humanity (Astera)"
+      orcid: "https://orcid.org/0000-0003-2834-318X"
+  journal: "The Stacks"
+  year: 2026
+  doi: "10.82153/h7r4-k741"
+  url: "https://thestacks.org/publications/qcopt-geometry-optimizer"
