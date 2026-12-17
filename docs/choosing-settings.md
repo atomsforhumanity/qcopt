@@ -26,6 +26,43 @@ the gradient program's keywords the noise is gone, for about 12% more time per g
 optimizers stall or fail their final checks on noisy gradients. Other programs have the
 same issue with their own SCF thresholds.
 
+## The gradient program's integration grid (DFT)
+
+A DFT gradient also carries the error of its integration grid. Unlike SCF noise, that
+error is the same at every step, so the optimizer converges without trouble, but to the
+stationary point of the surface the grid defines. With linus's default grid (`linus:3`)
+the error is about 1e-4 Eh/bohr
+([linus's grid page](https://linus.docs.afh.org/0.1/grids/)), five times qcopt's
+threshold; on `linus:5` it is below 5e-6 for B3LYP.
+
+We took the 30 structures that qcopt converged on the default grid in the published DFT
+check (10 transition states and 20 minima, B3LYP-D3(BJ)/def2-SVP) and recomputed their
+gradients on `linus:5` (afh-linus 0.1.7; `benchmarks/dft_grid/`). The largest atomic
+gradient was 4.5e-5 Eh/bohr in the median and 1.1e-4 at most: above the threshold at all
+30. Restarted on `linus:5`, every calculation converged again. A minimization took 2 to
+10 more gradients (median 5) and a transition-state search 2. The energy fell by at most
+0.0005 kcal/mol, and no atom moved more than 0.06 bohr.
+
+The default grid is therefore enough for energies and barriers. Where the structure
+itself has to be converged to the threshold, for example to compare it with another
+program's, give the gradient program the finer grid:
+
+```python
+{
+    "program": "linus",
+    "calctype": "gradient",
+    "model": {"method": "b3lyp-d3bj", "basis": "def2-svp"},
+    "keywords": {"grid": "linus:5"},
+}
+```
+
+A gradient on `linus:5` takes about 2.8 times as long as on `linus:3` (linus's
+measurement), so converging on the default grid and restarting from the result on
+`linus:5` should cost less than a whole run on `linus:5`; we did not time the latter.
+The restarted transition-state searches kept their Hessian on the default grid. qcopt
+does not set the grid for you, and other DFT programs have the same trade-off with
+their own grids.
+
 ## `convergence.g_tol`
 
 The largest atomic gradient below 0.001 eV/angstrom (1.94e-5 Eh/bohr). It is the
