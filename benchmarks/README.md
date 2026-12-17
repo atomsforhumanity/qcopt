@@ -47,3 +47,9 @@ for each round: every job imports them when it starts.
   (`qccompute.program.FunctionProgram`) that runs in the benchmark's process.
 
 Data (Reaction-QM structures, published findings' tables) and results live outside the repo.
+- `dft_grid/`: the check behind "The gradient program's integration grid" in
+  `docs/choosing-settings.md`. `grid_test.py RECORDS OUT.jsonl` recomputes the gradient on linus's
+  grids `linus:3`, `linus:4` and `linus:5` at the structures qcopt converged in the DFT check
+  (`RECORDS` holds `dft_ts.jsonl` and `dft_min.jsonl` from the post's supporting pages);
+  `restart_test.py RECORDS OUT.jsonl` restarts qcopt from them on `linus:5` (run it next to
+  `grid_test.jsonl`). The two `.jsonl` files are the results with qcopt 0.3.0 and afh-linus 0.1.7.
